@@ -74,14 +74,6 @@ private:
         }
     }
 
-    void clear_path() {
-        for (int r = 0; r < rows; ++r) {
-            for (int c = 0; c < cols; ++c) {
-                cells[r][c] &= ~on_path;
-            }
-        }
-    }
-
 public:
     Maze(int rows, int cols)
         : rows(rows),
@@ -152,8 +144,6 @@ public:
     }
 
     bool Solve() {
-        clear_path();
-
         const int total = rows * cols;
         int start_idx = -1;
         int goal_idx = -1;
@@ -290,14 +280,14 @@ int main(int argc, char* argv[]) {
     int goal_c = cols - 1;
 
     for (const auto& arg : args) {
+        if (arg == "-h") {
+            std::cerr << "Usage: " << argv[0]
+                    << " [rows] [cols] [start_row] [start_col] [goal_row] [goal_col] [-s]\n";
+                return 1;
+        }
         if (arg == "-s") {
             solve = true;
             continue;
-        }
-        if (arg == "-h") {
-        std::cerr << "Usage: " << argv[0]
-                  << " [rows] [cols] [start_row] [start_col] [goal_row] [goal_col] [-s]\n";
-            return 1;
         }
         switch (cnt++) {
             case 0:
