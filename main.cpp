@@ -1,4 +1,5 @@
 #include <iostream>
+#include <queue>
 #include <random>
 #include <sstream>
 #include <string>
@@ -18,6 +19,7 @@ private:
         std::string_view cell;    // 2 cols wide
         std::string_view start;   // 2 cols wide
         std::string_view goal;    // 2 cols wide
+        std::string_view path;    // 2 cols wide
         std::string_view corner;  // 1 col wide
     };
 
@@ -34,11 +36,13 @@ private:
         has_down  = 1 << 2,
         has_left  = 1 << 3,
         is_start  = 1 << 4,
-        is_goal   = 1 << 5
+        is_goal   = 1 << 5,
+        on_path   = 1 << 6
     };
 
-    const int dr[4] = {-1, 1, 0, 0};
-    const int dc[4] = {0, 0, -1, 1};
+    const int dr[4] = {-1, 0, 1, 0};
+    const int dc[4] = {0, 1, 0, -1};
+    const int wall_bit[4] = {has_top, has_right, has_down, has_left};
 
     std::vector<FrontierEdge> frontier;
     std::vector<std::vector<int>> cells;
@@ -67,6 +71,14 @@ private:
             cells[r][c] &= ~has_left;
         } else if (c == cols - 1) {
             cells[r][c] &= ~has_right;
+        }
+    }
+
+    void clear_path() {
+        for (int r = 0; r < rows; ++r) {
+            for (int c = 0; c < cols; ++c) {
+                cells[r][c] &= ~on_path;
+            }
         }
     }
 
@@ -139,8 +151,86 @@ public:
         return true;
     }
 
+    bool Solve() {
+        clear_path();
+
+        const int total = rows * cols;
+        int start_idx = -1;
+        int goal_idx = -1;
+
+        for (int r = 0; r < rows; ++r) {
+            for (int c = 0; c < cols; ++c) {
+                int idx = r * cols + c;
+                if (cells[r][c] & is_start) {
+                    start_idx = idx;
+                }
+                if (cells[r][c] & is_goal) {
+                    goal_idx = idx;
+                }
+            }
+        }
+
+        if (start_idx < 0 || goal_idx < 0) {
+            return false;
+        }
+
+        if (start_idx == goal_idx) {
+            return true;
+        }
+
+        std::vector<int> parent(total, -1);
+        std::vector<bool> seen(total, false);
+        std::queue<int> q;
+
+        seen[start_idx] = true;
+        q.push(start_idx);
+
+        bool found = false;
+        while (!q.empty()) {
+            int curr = q.front();
+            q.pop();
+
+            if (curr == goal_idx) {
+                found = true;
+                break;
+            }
+
+            int r = curr / cols;
+            int c = curr % cols;
+
+            for (int d = 0; d < 4; ++d) {
+                if ((cells[r][c] & wall_bit[d]) != 0) {
+                    continue;
+                }
+                int nr = r + dr[d];
+                int nc = c + dc[d];
+                if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) {
+                    continue;
+                }
+                int next_idx = nr * cols + nc;
+                if (!seen[next_idx]) {
+                    seen[next_idx] = true;
+                    parent[next_idx] = curr;
+                    q.push(next_idx);
+                }
+            }
+        }
+
+        if (!found) {
+            return false;
+        }
+
+        for (int curr = parent[goal_idx]; curr != -1 && curr != start_idx; curr = parent[curr]) {
+            int r = curr / cols;
+            int c = curr % cols;
+            cells[r][c] |= on_path;
+        }
+
+        return true;
+    }
+
     std::string Render() const {
-        const Glyphs g{"--", "|", "  ", " ", "  ", " S", " E", "+"};
+        const Glyphs g{"--", "|", "  ", " ", "  ", " S", " E", " *", "+"};
         std::ostringstream ss;
 
         // Top border row
@@ -160,6 +250,8 @@ public:
                     ss << g.start;
                 } else if (state & is_goal) {
                     ss << g.goal;
+                } else if (state & on_path) {
+                    ss << g.path;
                 } else {
                     ss << g.cell;
                 }
@@ -182,49 +274,78 @@ public:
 };
 
 int main(int argc, char* argv[]) {
+    bool solve = false;
     std::vector<std::string_view> args;
     args.reserve(argc > 0 ? static_cast<std::size_t>(argc - 1) : 0);
     for (int i = 1; i < argc; ++i) {
         args.emplace_back(argv[i]);
     }
 
-    if (args.size() != 2 && args.size() != 6) {
-        std::cerr << "Usage: " << argv[0]
-                  << " <rows> <cols> [<start_row> <start_col> <goal_row> <goal_col>]\n";
-        return 1;
-    }
+    int cnt = 0;
+    int rows = 10;
+    int cols = 10;
+    int start_r = 0;
+    int start_c = 0;
+    int goal_r = rows - 1;
+    int goal_c = cols - 1;
 
-    int rows = std::stoi(std::string(args[0]));
-    int cols = std::stoi(std::string(args[1]));
+    for (const auto& arg : args) {
+        if (arg == "-s") {
+            solve = true;
+            continue;
+        }
+        if (arg == "-h") {
+        std::cerr << "Usage: " << argv[0]
+                  << " [rows] [cols] [start_row] [start_col] [goal_row] [goal_col] [-s]\n";
+            return 1;
+        }
+        switch (cnt++) {
+            case 0:
+                rows = std::stoi(std::string(arg));
+                goal_r = rows - 1;
+                break;
+            case 1:
+                cols = std::stoi(std::string(arg));
+                goal_c = cols - 1;
+                break;
+            case 2:
+                start_r = std::stoi(std::string(arg));
+                break;
+            case 3:
+                start_c = std::stoi(std::string(arg));
+                break;
+            case 4:
+                goal_r = std::stoi(std::string(arg));  
+                break;
+            case 5:
+                goal_c = std::stoi(std::string(arg));
+                break;
+            default:
+                std::cerr << "Unknown argument.\n";
+                break;
+        }
+    }   
 
     if (cols <= 0 || rows <= 0) {
         std::cerr << "rows and cols must be positive integers.\n";
         return 1;
     }
 
-    int start_r = 0;
-    int start_c = 0;
-    int goal_r = rows - 1;
-    int goal_c = cols - 1;
-
-    if (args.size() == 6) {
-        start_r = std::stoi(std::string(args[2]));
-        start_c = std::stoi(std::string(args[3]));
-        goal_r = std::stoi(std::string(args[4]));
-        goal_c = std::stoi(std::string(args[5]));
-        if (start_r < 0 || start_c < 0 || goal_r < 0 || goal_c < 0) {
-            std::cerr << "Start and goal coordinates must be non-negative integers.\n";
-            return 1;
-        }
+    if (start_r < 0 || start_c < 0 || goal_r < 0 || goal_c < 0) {
+        std::cerr << "Start and goal coordinates must be non-negative integers.\n";
+        return 1;
     }
 
     Maze mz(rows, cols);
     if (!mz.SetStartAndGoal(start_r, start_c, goal_r, goal_c)) {
         std::cerr << "Start or goal coordinates are outside the maze bounds ("
-                  << cols << "x" << rows << ").\n";
+                  << rows << "x" << cols << ").\n";
         return 1;
     }
-
-    std::cout << mz.Render() << '\n';
+    std::cout << mz.Render() << "\n";
+    if (solve) {
+        mz.Solve();
+        std::cout << "\n\n" << mz.Render() << '\n';
+    }   
     return 0;
 }
