@@ -7,8 +7,8 @@
 
 class Maze {
 private:
-    int width;
-    int height;
+    int rows;
+    int cols;
 
     struct Glyphs {
         std::string_view h_wall;  // 2 cols wide
@@ -45,26 +45,15 @@ private:
 
     void clear_down(int row, int col) {
         cells[row][col] &= ~has_down;
-        if (row + 1 < height) {
+        if (row + 1 < rows) {
             cells[row + 1][col] &= ~has_top;
         }
     }
 
     void clear_right(int row, int col) {
         cells[row][col] &= ~has_right;
-        if (col + 1 < width) {
+        if (col + 1 < cols) {
             cells[row][col + 1] &= ~has_left;
-        }
-    }
-
-    void reset_outer_walls() {
-        for (int c = 0; c < width; ++c) {
-            cells[0][c] |= has_top;
-            cells[height - 1][c] |= has_down;
-        }
-        for (int r = 0; r < height; ++r) {
-            cells[r][0] |= has_left;
-            cells[r][width - 1] |= has_right;
         }
     }
 
@@ -72,27 +61,27 @@ private:
     void open_single_outer_wall(int r, int c) {
         if (r == 0) {
             cells[r][c] &= ~has_top;
-        } else if (r == height - 1) {
+        } else if (r == rows - 1) {
             cells[r][c] &= ~has_down;
         } else if (c == 0) {
             cells[r][c] &= ~has_left;
-        } else if (c == width - 1) {
+        } else if (c == cols - 1) {
             cells[r][c] &= ~has_right;
         }
     }
 
 public:
-    Maze(int width, int height)
-        : width(width),
-          height(height),
-          cells(height, std::vector<int>(width, has_top | has_right | has_down | has_left)) {
-        std::vector<std::vector<bool>> visited(height, std::vector<bool>(width, false));
+    Maze(int rows, int cols)
+        : rows(rows),
+          cols(cols),
+          cells(rows, std::vector<int>(cols, has_top | has_right | has_down | has_left)) {
+        std::vector<std::vector<bool>> visited(rows, std::vector<bool>(cols, false));
 
         auto add_neighbors = [&](int r, int c) {
             for (int i = 0; i < 4; ++i) {
                 int nr = r + dr[i];
                 int nc = c + dc[i];
-                if (nr >= 0 && nr < height && nc >= 0 && nc < width && !visited[nr][nc]) {
+                if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !visited[nr][nc]) {
                     frontier.push_back({r, c, nr, nc});
                 }
             }
@@ -101,8 +90,13 @@ public:
         std::random_device rd;
         std::mt19937 rng(rd());
 
-        visited[0][0] = true;
-        add_neighbors(0, 0);
+        std::uniform_int_distribution<int> row_dist(0, rows - 1);
+        std::uniform_int_distribution<int> col_dist(0, cols - 1);
+        int seed_r = row_dist(rng);
+        int seed_c = col_dist(rng);
+
+        visited[seed_r][seed_c] = true;
+        add_neighbors(seed_r, seed_c);
 
         while (!frontier.empty()) {
             std::uniform_int_distribution<std::size_t> dist(0, frontier.size() - 1);
@@ -128,22 +122,13 @@ public:
                 add_neighbors(edge.to_r, edge.to_c);
             }
         }
-
-        SetStartAndGoal(0, 0, height - 1, width - 1);
     }
 
     bool SetStartAndGoal(int start_r, int start_c, int goal_r, int goal_c) {
-        if (start_r < 0 || start_r >= height || start_c < 0 || start_c >= width ||
-            goal_r < 0 || goal_r >= height || goal_c < 0 || goal_c >= width) {
+        if (start_r < 0 || start_r >= rows || start_c < 0 || start_c >= cols ||
+            goal_r < 0 || goal_r >= rows || goal_c < 0 || goal_c >= cols) {
             return false;
         }
-
-        for (int r = 0; r < height; ++r) {
-            for (int c = 0; c < width; ++c) {
-                cells[r][c] &= ~(is_start | is_goal);
-            }
-        }
-        reset_outer_walls();
 
         cells[start_r][start_c] |= is_start;
         open_single_outer_wall(start_r, start_c);
@@ -160,16 +145,16 @@ public:
 
         // Top border row
         ss << g.corner;
-        for (int c = 0; c < width; ++c) {
+        for (int c = 0; c < cols; ++c) {
             ss << ((cells[0][c] & has_top) ? g.h_wall : g.open_h);
             ss << g.corner;
         }
         ss << '\n';
 
-        for (int r = 0; r < height; ++r) {
+        for (int r = 0; r < rows; ++r) {
             // Passage row
             ss << ((cells[r][0] & has_left) ? g.v_wall : g.open_v);
-            for (int c = 0; c < width; ++c) {
+            for (int c = 0; c < cols; ++c) {
                 int state = cells[r][c];
                 if (state & is_start) {
                     ss << g.start;
@@ -185,7 +170,7 @@ public:
 
             // Horizontal wall row below row r
             ss << g.corner;
-            for (int c = 0; c < width; ++c) {
+            for (int c = 0; c < cols; ++c) {
                 ss << ((cells[r][c] & has_down) ? g.h_wall : g.open_h);
                 ss << g.corner;
             }
@@ -205,38 +190,38 @@ int main(int argc, char* argv[]) {
 
     if (args.size() != 2 && args.size() != 6) {
         std::cerr << "Usage: " << argv[0]
-                  << " <width> <height> [<start_row> <start_col> <goal_row> <goal_col>]\n";
+                  << " <rows> <cols> [<start_row> <start_col> <goal_row> <goal_col>]\n";
         return 1;
     }
 
-    int width = std::stoi(std::string(args[0]));
-    int height = std::stoi(std::string(args[1]));
-    
-    if (width <= 0 || height <= 0) {
-        std::cerr << "Width and height must be positive integers.\n";
+    int rows = std::stoi(std::string(args[0]));
+    int cols = std::stoi(std::string(args[1]));
+
+    if (cols <= 0 || rows <= 0) {
+        std::cerr << "rows and cols must be positive integers.\n";
         return 1;
     }
 
     int start_r = 0;
     int start_c = 0;
-    int goal_r = height - 1;
-    int goal_c = width - 1;
+    int goal_r = rows - 1;
+    int goal_c = cols - 1;
 
     if (args.size() == 6) {
         start_r = std::stoi(std::string(args[2]));
         start_c = std::stoi(std::string(args[3]));
         goal_r = std::stoi(std::string(args[4]));
-        goal_c = std::stoi(std::string(args[5]));  
+        goal_c = std::stoi(std::string(args[5]));
         if (start_r < 0 || start_c < 0 || goal_r < 0 || goal_c < 0) {
             std::cerr << "Start and goal coordinates must be non-negative integers.\n";
             return 1;
         }
     }
 
-    Maze mz(width, height);
+    Maze mz(rows, cols);
     if (!mz.SetStartAndGoal(start_r, start_c, goal_r, goal_c)) {
         std::cerr << "Start or goal coordinates are outside the maze bounds ("
-                  << width << "x" << height << ").\n";
+                  << cols << "x" << rows << ").\n";
         return 1;
     }
 
