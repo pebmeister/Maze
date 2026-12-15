@@ -344,8 +344,11 @@ int main(int argc, char* argv[]) {
     }
     std::cout << mz.Render() << "\n";
     if (solve) {
-        mz.Solve();
-        std::cout << "\n\n" << mz.Render() << '\n';
+        if (mz.Solve()) {
+            std::cout << "\n\n" << mz.Render() << '\n';
+        } else {
+            std::cout << "No solution exists.\n";
+        }
     }   
     return 0;
 }
